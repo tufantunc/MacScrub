@@ -9,6 +9,8 @@ final class EventBlocker: EventBlockerProtocol {
     var onFlagsChanged: ((CGEventFlags) -> Void)?
     var onKeyActivity: (() -> Void)?
 
+    fileprivate static let systemDefinedRawValue: UInt32 = 14
+
     func start() -> Bool {
         guard !isBlocking else { return true }
 
@@ -23,9 +25,10 @@ final class EventBlocker: EventBlockerProtocol {
             .otherMouseDown, .otherMouseUp,
             .scrollWheel, .flagsChanged,
         ]
-        let eventMask: CGEventMask = blockedEventTypes.reduce(into: CGEventMask(0)) { mask, type in
+        var eventMask: CGEventMask = blockedEventTypes.reduce(into: CGEventMask(0)) { mask, type in
             mask |= CGEventMask(1) << CGEventMask(type.rawValue)
         }
+        eventMask |= CGEventMask(1) << CGEventMask(Self.systemDefinedRawValue)
 
         guard let tap = CGEvent.tapCreate(
             tap: .cghidEventTap,
@@ -38,10 +41,12 @@ final class EventBlocker: EventBlockerProtocol {
             return false
         }
 
-        self.eventTap = tap
-        self.runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        guard let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            return false
+        }
 
-        guard let runLoopSource else { return false }
+        self.eventTap = tap
+        self.runLoopSource = runLoopSource
         CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
         isBlocking = true
@@ -79,15 +84,22 @@ private func eventTapCallback(
 
     if type == .flagsChanged {
         let flags = event.flags
-        Task { @MainActor in
+        MainActor.assumeIsolated {
             blocker.onFlagsChanged?(flags)
             blocker.onKeyActivity?()
         }
-        return Unmanaged.passRetained(event)
+        return nil
     }
 
     if type == .keyDown || type == .keyUp {
-        Task { @MainActor in
+        MainActor.assumeIsolated {
+            blocker.onKeyActivity?()
+        }
+        return nil
+    }
+
+    if type.rawValue == EventBlocker.systemDefinedRawValue {
+        MainActor.assumeIsolated {
             blocker.onKeyActivity?()
         }
         return nil
