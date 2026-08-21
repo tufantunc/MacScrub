@@ -1,0 +1,56 @@
+name: CI
+
+# Runs the test suite on every integration. The release workflow only archives, so
+# without this a tag could be notarized and published from code no CI ever tested.
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+
+# One run per ref; supersede an in-flight run rather than paying for both.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      # Same toolchain selection as release.yml, so a green CI means the release build
+      # can read the project too: XcodeGen emits an objectVersion-77 project (Xcode 16.3+).
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      # Signing is disabled for this build only. project.yml deliberately pins a stable
+      # "Apple Development" identity so the local Accessibility (TCC) grant survives
+      # rebuilds — a runner has no such identity, and unit tests need none.
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project MacScrub.xcodeproj \
+            -scheme MacScrub \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee xcodebuild.log
+
+      # xcodebuild exits 0 for a run that built everything and executed nothing, so the
+      # exit status alone is not evidence. Swift Testing prints the line below; the legacy
+      # "Executed 0 tests" line is XCTest noise and must not be read as the result.
+      - name: Confirm the suite actually ran
+        run: |
+          if ! grep -qE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' xcodebuild.log; then
+            echo "::error::no Swift Testing success line found — the suite did not run"
+            exit 1
+          fi
+          grep -oE 'Test run with [0-9]+ tests? in [0-9]+ suites? passed' xcodebuild.log | tail -1
