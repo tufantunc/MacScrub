@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import MacScrub
@@ -88,6 +89,51 @@ struct SettingsStoreTests {
         // Clearing the override removes our explicit selection; the resolved value
         // then falls back to the system (which may be non-nil on localized machines).
         #expect(defaults.stringArray(forKey: "AppleLanguages") != ["tr"])
+    }
+
+    /// Persists `flags` as the raw exit-key value and returns a store that loaded it.
+    /// Asserts the fixture actually landed, so a plumbing failure cannot masquerade as the
+    /// no-data default (which several of these cases legitimately expect).
+    private func storeLoading(_ data: Data) -> SettingsStore {
+        let defaults = makeCleanDefaults()
+        defaults.set(data, forKey: SettingsStore.Keys.exitKeyModifiers)
+        #expect(defaults.data(forKey: SettingsStore.Keys.exitKeyModifiers) != nil,
+                "fixture did not land — the test below would pass for the wrong reason")
+        return SettingsStore(defaults: defaults)
+    }
+
+    @Test("Modifier bits outside the selectable four are stripped on load")
+    func testLoadStripsUnselectableBits() throws {
+        // maskSecondaryFn is a real CGEventFlags bit, but not one the UI can select.
+        let polluted = ModifierKeyFlags(
+            rawValue: ModifierKeyFlags.command.rawValue | CGEventFlags.maskSecondaryFn.rawValue
+        )
+        let store = storeLoading(try JSONEncoder().encode(polluted))
+        #expect(store.exitKeyModifiers == [.command],
+                "the fn bit must be stripped: it can never appear in the detector's pressed set, so it makes requiredKeys.isSubset(of:) permanently unsatisfiable")
+        #expect(store.exitKeyModifiers.count == 1)
+    }
+
+    @Test("A persisted value of only unselectable bits falls back to the defaults")
+    func testLoadStripToEmptyFallsBackToDefaults() throws {
+        let onlyUnselectable = ModifierKeyFlags(rawValue: CGEventFlags.maskSecondaryFn.rawValue)
+        let store = storeLoading(try JSONEncoder().encode(onlyUnselectable))
+        #expect(store.exitKeyModifiers == .defaultFlags,
+                "stripping every bit must fall back: the emptiness check has to run AFTER intersecting, not on the decoded value")
+    }
+
+    @Test("An empty persisted exit-key set falls back to the defaults")
+    func testLoadEmptySetFallsBackToDefaults() throws {
+        let store = storeLoading(try JSONEncoder().encode(ModifierKeyFlags([])))
+        #expect(store.exitKeyModifiers == .defaultFlags,
+                "an empty set makes the exit gesture fire on any modifier event, since [].isSubset(of:) is always true")
+    }
+
+    @Test("Undecodable persisted exit-key data falls back to the defaults")
+    func testLoadUndecodableDataFallsBackToDefaults() {
+        let store = storeLoading(Data("not json".utf8))
+        #expect(store.exitKeyModifiers == .defaultFlags,
+                "try? swallows the decode error; it must not leave an empty set")
     }
 
     /// Reports whether mutating a setting notifies `@Observable`'s tracking — which is the
