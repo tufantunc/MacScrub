@@ -45,27 +45,34 @@ class OverlayWindowController {
 @main
 struct MacScrubApp: App {
     @State private var settings: SettingsStore
-    @State private var eventBlocker: EventBlocker
-    @State private var lidMonitor: LidMonitor
     @State private var manager: CleaningModeManager
     @State private var nav: HubNavigation
     @State private var updateChecker: UpdateChecker
-    private let overlayController = OverlayWindowController()
+
+    /// Sole strong owner of the overlay controller. The manager holds it weakly because the
+    /// overlay window retains the manager through its hosting view, so nothing else keeps it
+    /// alive — deleting this apparently-unused property would deallocate it.
+    private let overlayController: OverlayWindowController
 
     init() {
         let settings = SettingsStore()
-        let eventBlocker = EventBlocker()
-        let lidMonitor = LidMonitor()
         let manager = CleaningModeManager(
             settings: settings,
-            eventBlocker: eventBlocker,
-            lidMonitor: lidMonitor
+            eventBlocker: EventBlocker(),
+            lidMonitor: LidMonitor()
         )
+        let overlayController = OverlayWindowController()
         let nav = HubNavigation()
         let updateChecker = UpdateChecker()
+
+        // Wired at construction rather than in a view's onAppear: activate() installs the
+        // event tap before calling overlayController?.show(), so a nil controller would block
+        // all input with no overlay and no on-screen exit hint. onAppear fires on window
+        // appearance, which the menu-bar start path does not require.
+        manager.overlayController = overlayController
+
+        self.overlayController = overlayController
         self._settings = State(initialValue: settings)
-        self._eventBlocker = State(initialValue: eventBlocker)
-        self._lidMonitor = State(initialValue: lidMonitor)
         self._manager = State(initialValue: manager)
         self._nav = State(initialValue: nav)
         self._updateChecker = State(initialValue: updateChecker)
@@ -75,7 +82,7 @@ struct MacScrubApp: App {
         Window("MacScrub", id: "main") {
             MainWindowView(manager: manager, settings: settings, nav: nav, updateChecker: updateChecker)
                 .onAppear {
-                    manager.overlayController = overlayController
+                    // LSUIElement apps do not get activated automatically.
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 .task {
