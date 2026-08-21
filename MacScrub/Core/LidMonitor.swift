@@ -4,6 +4,9 @@ import IOKit.pwr_mgt
 
 private let kIOMessageSystemWillPowerOn: UInt32 = 0x04000320
 
+// Watches system wake, not lid position — IOKit exposes no lid-open notification. So
+// "exit on lid open" fires on any wake, and not on a clamshell open that caused no sleep
+// (e.g. with an external display attached).
 @MainActor
 protocol LidMonitorProtocol: AnyObject {
     var onLidOpen: (() -> Void)? { get set }
