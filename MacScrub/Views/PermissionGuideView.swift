@@ -56,11 +56,22 @@ struct PermissionGuideView: View {
         return panel
     }
 
-    static func showIfNeeded() {
-        guard AXIsProcessTrusted() == false else { return }
+    static func present() {
         let panel = makePanel()
         panel.center()
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// `AXIsProcessTrustedWithOptions` is the *prompting* AX check — macOS shows its own
+    /// grant dialog the first time. UI must start cleaning through here, never by calling
+    /// `manager.activate()` directly.
+    static func startCleaning(with manager: CleaningModeManager) {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
+        if AXIsProcessTrustedWithOptions(options) {
+            manager.activate()
+        } else {
+            present()
+        }
     }
 }
