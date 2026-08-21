@@ -1,12 +1,6 @@
 # Adding a Translation to MacScrub
 
-MacScrub is localized with a **String Catalog** (`MacScrub/Localization/Localizable.xcstrings`). It currently ships three languages:
-
-| Language | Code |
-|----------|------|
-| English (source) | `en` |
-| Turkish | `tr` |
-| Simplified Chinese | `zh-Hans` |
+MacScrub is localized with a **String Catalog** (`MacScrub/Localization/Localizable.xcstrings`). The catalog's per-key `localizations` are what actually ship; `AppLanguage` in `MacScrub/State/AppLanguage.swift` lists the languages additionally exposed in the in-app picker. The two are meant to stay in sync, but a language works from Part 1 alone. Neither list is repeated here.
 
 This guide walks through adding a new one — for example German (`de`). It has two parts:
 
@@ -44,7 +38,7 @@ You can do this either in Xcode (recommended if you have it) or by editing the c
 }
 ```
 
-To add a language, every key needs a `stringUnit` for your code. The script below seeds your language with **English placeholders** for any key that doesn't have it yet, so you can then go through and translate each value:
+Every *live* key needs a `stringUnit` for your code. The script below seeds English placeholders for the keys that need one — skipping `stale` entries and auto-extracted placeholders — so you can translate each value:
 
 ```bash
 # Run from the repo root. Replace "de" with your language code.
@@ -54,9 +48,19 @@ code = os.environ["LANG_CODE"]
 path = "MacScrub/Localization/Localizable.xcstrings"
 d = json.load(open(path, encoding="utf-8"))
 
-added = 0
+added = skipped = 0
 for key, entry in d["strings"].items():
-    locs = entry.setdefault("localizations", {})
+    # Xcode marks a key "stale" when no call site references it any more. It keeps the
+    # entry so it can be restored, but translating one is wasted work.
+    if entry.get("extractionState") == "stale":
+        skipped += 1
+        continue
+    # Keys with no localizations at all are auto-extracted placeholders (the empty key,
+    # and the app name). Seeding them would materialise a translation nobody wants.
+    if "localizations" not in entry:
+        skipped += 1
+        continue
+    locs = entry["localizations"]
     if code in locs:
         continue
     # seed from English (fall back to the key itself), marked "needs_review"
@@ -65,7 +69,7 @@ for key, entry in d["strings"].items():
     added += 1
 
 json.dump(d, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-print(f"seeded {added} keys for '{code}' (now translate them and set state to 'translated')")
+print(f"seeded {added} keys for '{code}', skipped {skipped} stale/placeholder")
 PY
 ```
 
@@ -75,7 +79,7 @@ Then open the file and replace each seeded English value with your translation. 
 
 ### What to keep untranslated
 
-- **Modifier key names** shown on the overlay/preferences keycaps — `Command`, `Option`, `Control`, `Shift` — are intentional literals in the views and are **not** in the catalog. Leave them as-is.
+- **Modifier key names** shown on the overlay/preferences keycaps — `Command`, `Option`, `Control`, `Shift` — are literals in the views. `settings.command`/`option`/`control`/`shift` do still exist in the catalog, but they are `stale` and their `en`/`tr`/`zh-Hans` values are deliberately identical: a keycap must match what is printed on the physical keyboard. The seeding script skips them; leave them alone.
 - The `"SEC"` label and the app name **MacScrub** are not translated.
 
 ### Verify the catalog still parses
@@ -84,7 +88,7 @@ Then open the file and replace each seeded English value with your translation. 
 python3 -c "import json; json.load(open('MacScrub/Localization/Localizable.xcstrings')); print('valid JSON')"
 ```
 
-After a build, the new language is bundled automatically — no `project.yml` change is needed (the String Catalog declares its own languages, and the project's sources are directory-globbed).
+After a build, the new language is bundled automatically — no `project.yml` change is needed (the String Catalog declares its own languages, and the project's sources are directory-globbed). `xcodegen generate` will add your code to `knownRegions` in the tracked `project.pbxproj`; commit that too.
 
 ---
 
@@ -92,34 +96,15 @@ After a build, the new language is bundled automatically — no `project.yml` ch
 
 Preferences → **Language** lets users pick a language explicitly (overriding the system language). That list is driven by the `AppLanguage` enum, **not** by the catalog — so a new translation works when the *system* is set to it even without this step, but won't appear as an explicit choice until you add a case.
 
-Edit `MacScrub/State/AppLanguage.swift`:
+`MacScrub/State/AppLanguage.swift` needs exactly two edits — read the file rather than
+copying a snippet from here, which would go stale:
 
-```swift
-enum AppLanguage: String, CaseIterable, Identifiable, Codable {
-    case system
-    case english = "en"
-    case turkish = "tr"
-    case chinese = "zh-Hans"
-    case german  = "de"      // ← add your case; raw value MUST equal the catalog code
+1. Add a case whose **raw value equals the catalog code**, e.g. `case german = "de"`.
+2. Add its `displayName` arm, using the endonym: `case .german: return "Deutsch"`.
 
-    var id: String { rawValue }
-
-    /// `nil` means "follow the system" (no `AppleLanguages` override).
-    var localeCode: String? {
-        self == .system ? nil : rawValue
-    }
-
-    var displayName: String {
-        switch self {
-        case .system:  return String(localized: "language.system", defaultValue: "System")
-        case .english: return "English"
-        case .turkish: return "Türkçe"
-        case .chinese: return "中文"
-        case .german:  return "Deutsch"   // ← shown in the picker (use the endonym)
-        }
-    }
-}
-```
+`localeCode` and `id` are derived from the raw value, so they need no change. The compiler
+enforces the second edit — `displayName`'s `switch` is exhaustive, so a missing arm is a
+build error, not a runtime surprise.
 
 That's all the wiring you need:
 
@@ -149,7 +134,11 @@ If something reads oddly long and clips, that's a translation-length issue — t
 
 Open a pull request that includes:
 
-- the updated `MacScrub/Localization/Localizable.xcstrings` (all keys `translated` for your code),
-- the `AppLanguage` case (if you added the explicit picker entry),
+- the updated `MacScrub/Localization/Localizable.xcstrings` (every live key `translated` for your code),
+- the `AppLanguage` case and `displayName` arm, if you added the explicit picker entry,
+- `README.md`, if it names the shipped languages anywhere,
+- `MacScrub.xcodeproj/project.pbxproj`, regenerated by `xcodegen generate` — XcodeGen derives
+  `knownRegions` from the catalog, so it gains your code,
 
-and mention which language/code you added. Thank you for helping localize MacScrub! 🧼
+and mention which language/code you added. No `project.yml` change is needed: it declares no
+language list, and the picker derives from `AppLanguage.allCases`. Thank you for helping localize MacScrub! 🧼

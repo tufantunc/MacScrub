@@ -42,6 +42,12 @@ final class EventBlocker: EventBlockerProtocol {
         }
 
         guard let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else {
+            // tapCreate returns an ENABLED tap ("Taps are normally enabled when created"),
+            // so unwind it here rather than leaving a head-inserted HID tap with no run-loop
+            // source draining it — every system event would stall until the window server
+            // timed it out.
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
             return false
         }
 

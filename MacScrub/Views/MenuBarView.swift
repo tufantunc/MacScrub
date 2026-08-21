@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import ApplicationServices
 
 struct MenuBarView: View {
     @Bindable var manager: CleaningModeManager
@@ -27,7 +26,7 @@ struct MenuBarView: View {
                 }
             } else {
                 Button(String(localized: "menu.start_cleaning", defaultValue: "Start Cleaning Mode")) {
-                    startCleaning()
+                    PermissionGuideView.startCleaning(with: manager)
                 }
                 .keyboardShortcut("c", modifiers: [.control, .command])
             }
@@ -56,15 +55,6 @@ struct MenuBarView: View {
             NSApplication.shared.terminate(nil)
         }
         .keyboardShortcut("q", modifiers: .command)
-    }
-
-    private func startCleaning() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
-        if AXIsProcessTrustedWithOptions(options) {
-            manager.activate()
-        } else {
-            PermissionGuideView.showIfNeeded()
-        }
     }
 
     private func openMainWindow() {

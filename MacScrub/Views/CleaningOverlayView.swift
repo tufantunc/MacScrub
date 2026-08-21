@@ -16,25 +16,22 @@ struct CleaningOverlayView: View {
         return all.filter { manager.settings.exitKeyModifiers.contains($0.2) }
     }
 
+    // The overlay window is created in activate() and closed in deactivate(), so this view
+    // only ever exists while cleaning is active and renders unconditionally.
     var body: some View {
         ZStack {
             Rectangle().fill(.ultraThinMaterial)
-            if manager.isActive {
-                Color.black.opacity(0.28)
-                glassCard
-                    .opacity(showContent ? 1 : 0)
-                    .scaleEffect(showContent ? 1.0 : 0.98)
-            }
+            Color.black.opacity(0.28)
+            glassCard
+                .opacity(showContent ? 1 : 0)
+                .scaleEffect(showContent ? 1.0 : 0.98)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Required by MSColor's fixed dark-on-light palette — see Theme.swift.
         .environment(\.colorScheme, .light)
-        .animation(.spring(response: 0.5, dampingFraction: 0.85), value: manager.isActive)
         .onAppear {
             withAnimation { showContent = true }
             pulsing = true
-        }
-        .onChange(of: manager.isActive) { _, newValue in
-            if !newValue { showContent = false }
         }
     }
 

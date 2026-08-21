@@ -34,6 +34,21 @@ struct CleaningModeManagerTests {
         #expect(eventBlocker.stopCalled == true)
     }
 
+    @Test("Cleaning still activates when the lid monitor fails to start")
+    func testActivateProceedsWhenLidMonitorFails() {
+        let lidMonitor = MockLidMonitor()
+        lidMonitor.shouldSucceed = false
+        let manager = CleaningModeManager(
+            settings: SettingsStore(),
+            eventBlocker: MockEventBlocker(),
+            lidMonitor: lidMonitor
+        )
+        manager.activate()
+        #expect(manager.isActive == true,
+                "lid monitoring is best-effort: its failure must not block cleaning mode")
+        #expect(lidMonitor.startCalled == true)
+    }
+
     @Test("Activate fails gracefully when event blocker fails")
     func testActivateFailsWhenEventBlockerFails() {
         let eventBlocker = MockEventBlocker()
@@ -178,7 +193,11 @@ final class MockLidMonitor: LidMonitorProtocol {
     var onLidOpen: (() -> Void)?
     var startCalled = false
     var stopCalled = false
-    func start() { startCalled = true }
+    var shouldSucceed = true
+    @discardableResult func start() -> Bool {
+        startCalled = true
+        return shouldSucceed
+    }
     func stop() { stopCalled = true }
     func simulateLidOpen() { onLidOpen?() }
 }

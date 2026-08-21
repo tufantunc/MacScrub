@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import ApplicationServices
 
 struct MainWindowView: View {
     @Bindable var manager: CleaningModeManager
@@ -23,6 +22,8 @@ struct MainWindowView: View {
         // flat gray; this backs the window with a behind-window NSVisualEffectView
         // and makes the host window non-opaque so the desktop shows through.
         .background(WindowTranslucencyBackground())
+        // Separate concern from the translucency above: required by MSColor's fixed
+        // dark-on-light palette — see Theme.swift.
         .environment(\.colorScheme, .light)
         .alert(
             String(localized: "language.restart_title", defaultValue: "Restart Required"),
@@ -53,7 +54,9 @@ struct MainWindowView: View {
                 .foregroundStyle(MSColor.secondary)
                 .padding(.top, 6)
 
-            Button(action: startCleaning) {
+            Button {
+                PermissionGuideView.startCleaning(with: manager)
+            } label: {
                 Text(String(localized: "menu.start_cleaning", defaultValue: "Start Cleaning Mode"))
             }
             .buttonStyle(PrimaryGradientButtonStyle())
@@ -275,15 +278,6 @@ struct MainWindowView: View {
         let secs = Int(manager.modifierDetector.holdDuration)
         return String(format: String(localized: "preferences.exit_keys_hint",
             defaultValue: "Hold the selected keys together for %lld seconds to unlock. At least one key is required."), secs)
-    }
-
-    private func startCleaning() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
-        if AXIsProcessTrustedWithOptions(options) {
-            manager.activate()
-        } else {
-            PermissionGuideView.showIfNeeded()
-        }
     }
 }
 

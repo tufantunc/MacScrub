@@ -2,6 +2,12 @@ import SwiftUI
 
 /// App-scoped accent palette approximating the presentation mockup's oklch
 /// teal tones (kept under `MSColor` to avoid shadowing SwiftUI's `Color.teal`).
+///
+/// The palette is fixed dark-on-light — `label`/`secondary`/`tertiary` are black at
+/// varying opacity, not semantic colors — so it does not adapt to Dark mode. Views that
+/// render it therefore pin `.environment(\.colorScheme, .light)`; without that pin the
+/// text sits on a dark material and is unreadable. Making these adaptive would let that
+/// pin be dropped, but nothing currently tests the rendered contrast either way.
 enum MSColor {
     static let teal       = Color(red: 0.34, green: 0.69, blue: 0.74)
     static let tealStrong = Color(red: 0.23, green: 0.59, blue: 0.65)

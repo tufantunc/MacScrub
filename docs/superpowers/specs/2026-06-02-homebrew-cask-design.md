@@ -68,6 +68,21 @@ end
 - The cask must pass `brew audit --cask` / `brew style` (no leading article / trailing
   period in `desc`, etc.).
 
+> **Correction (2026-08-21).** The cask block above is wrong on two counts, and both
+> contradict this spec's own `brew style` requirement. The shipped cask is correct; the spec
+> was not. Superseded by `packaging/macscrub.rb`, which is the source of truth.
+>
+> - `depends_on macos: ">= :sonoma"` → use the bare `depends_on macos: :sonoma`.
+>   `Cask::DSL::DependsOn#macos=` already parses with an implicit `>=` comparator, so the
+>   bare symbol *is* "Sonoma or later" — it was never an exact match. The string form is
+>   `odeprecated` and `brew style` flags it (`Homebrew/OSDependsOn`).
+> - `desc "... your Mac keyboard ..."` → drop "Mac". `brew style`'s `Cask/Desc` cop rejects
+>   naming the platform in a description.
+> - `zap trash:` ships three paths (Caches, Preferences, Saved Application State), not the
+>   one listed here. Homebrew's cookbook lists all three as usual zap targets and
+>   `~/Library/Caches/com.macscrub.app` is created by system frameworks even though the app
+>   never touches a cache itself. `brew style` is clean with all three.
+
 ### CI automation — new step in MacScrub `.github/workflows/release.yml`
 
 After "Create Release", a **"Update Homebrew tap"** step:

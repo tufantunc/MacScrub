@@ -64,6 +64,9 @@ final class CleaningModeManager {
         }
 
         isActive = true
+        // Deliberately not guarded like eventBlocker above: lid monitoring is best-effort.
+        // If it cannot start, cleaning mode is still fully usable — only "exit on lid open"
+        // won't fire — so aborting would be the worse outcome.
         lidMonitor.start()
         overlayController?.show(manager: self)
         startIdleTimeout()

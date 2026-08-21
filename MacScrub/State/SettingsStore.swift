@@ -5,7 +5,9 @@ import SwiftUI
 final class SettingsStore {
     private let defaults: UserDefaults
 
-    private enum Keys {
+    /// Internal (not private) so tests reference these by symbol: a rename then breaks
+    /// compilation instead of silently un-exercising a test fixture.
+    enum Keys {
         static let exitKeyModifiers = "exitKeyModifiers"
         static let timeoutDuration = "timeoutDuration"
         static let exitOnLidOpen = "exitOnLidOpen"
@@ -13,6 +15,11 @@ final class SettingsStore {
         static let appleLanguages = "AppleLanguages"
     }
 
+    // Stored properties with `didSet` rather than computed UserDefaults accessors:
+    // `@Observable` tracks only stored properties, so a computed accessor persists
+    // correctly but is never observed, and the Preferences UI stops re-rendering.
+    // A persistence round-trip test passes either way; the observability tests in
+    // SettingsStoreTests are what distinguish them.
     var exitKeyModifiers: ModifierKeyFlags {
         didSet {
             if let data = try? JSONEncoder().encode(exitKeyModifiers) {
@@ -39,9 +46,17 @@ final class SettingsStore {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
+        // Sanitize at the boundary. This value becomes ModifierKeyDetector.requiredKeys, which
+        // is only ever compared against the four selectable flags: a stray CGEventFlags bit
+        // makes requiredKeys.isSubset(of: pressed) unsatisfiable and kills hold-to-exit
+        // outright, while an empty set makes it trivially true so any modifier starts the exit
+        // timer. A stray bit also inflates `count`, which MainWindowView gates deselection on.
         if let data = defaults.data(forKey: Keys.exitKeyModifiers),
            let flags = try? JSONDecoder().decode(ModifierKeyFlags.self, from: data) {
-            self.exitKeyModifiers = flags
+            // Note: isEmpty is checked AFTER intersecting — a value holding only unselectable
+            // bits is non-empty going in and must still fall back.
+            let selectable = flags.intersection(.selectableFlags)
+            self.exitKeyModifiers = selectable.isEmpty ? .defaultFlags : selectable
         } else {
             self.exitKeyModifiers = .defaultFlags
         }

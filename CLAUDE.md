@@ -44,13 +44,13 @@ Building often makes Xcode's String Catalog tool reformat `MacScrub/Localization
 ```bash
 git checkout -- MacScrub/Localization/Localizable.xcstrings
 ```
-Also never stage `…/xcuserdata/…/UserInterfaceState.xcuserstate`.
+This one stays manual — the file is legitimately tracked, so `.gitignore` cannot cover it.
 
 ## Architecture
 
 Four layers under `MacScrub/`. The spine is a set of `@Observable` model objects whose `Date`/state changes drive SwiftUI (including `TimelineView` for the animated ring/countdown), plus low-level Core services behind protocols so they can be mocked in tests.
 
-- **`App/MacScrubApp.swift`** — `@main`. In `init()` it constructs ONE shared instance each of `SettingsStore`, `EventBlocker`, `LidMonitor`, `CleaningModeManager`, and `HubNavigation`, then injects the same instances into all scenes. Three scenes: a `Window(id: "main")` hosting `MainWindowView`, a `MenuBarExtra` (`.menuBarExtraStyle(.menu)`) hosting `MenuBarView`, and the full-screen blocking overlay which is an AppKit `NSWindow` managed by `OverlayWindowController` (also in this file), shown/hidden by the manager.
+- **`App/MacScrubApp.swift`** — `@main`. In `init()` it constructs ONE shared instance each of `SettingsStore`, `CleaningModeManager` (which privately owns its `EventBlocker` and `LidMonitor`), `HubNavigation`, `UpdateChecker`, and `OverlayWindowController`. The four `@Observable` models are injected into all scenes; `overlayController` is retained by the App alone and wired onto the manager at construction (not in a view's `onAppear`, which the menu-bar start path never reaches). Three scenes: a `Window(id: "main")` hosting `MainWindowView`, a `MenuBarExtra` (`.menuBarExtraStyle(.menu)`) hosting `MenuBarView`, and the full-screen blocking overlay which is an AppKit `NSWindow` managed by `OverlayWindowController` (also in this file), shown/hidden by the manager.
 
 - **`State/`** — `@Observable` models. `SettingsStore` persists settings via stored properties with `didSet` writing to `UserDefaults` (NOT computed properties — see gotcha below). `CleaningModeManager` orchestrates everything: `activate()`/`deactivate()`, wiring callbacks, and the idle-reset auto-terminate timer (`idleExitDeadline` + `noteActivity()`). `HubNavigation` (`view: .main | .preferences`) switches what the single window shows. `ModifierKeyFlags` (OptionSet), `AppLanguage` (enum driving the language picker).
 
@@ -77,7 +77,7 @@ Auto-terminate is **idle-reset**: any keyboard activity pushes `idleExitDeadline
 
 These cost real debugging time; preserve them:
 
-- **Settings must use stored-property + `didSet`, not computed `UserDefaults` accessors.** `@Observable` does not track computed properties, so the earlier computed-property `SettingsStore` silently failed to persist/update. `init` loads from `UserDefaults`; `didSet` writes back (and `didSet` correctly does not fire during `init`).
+- **Settings use stored-property + `didSet`, never computed `UserDefaults` accessors** — rationale on `exitKeyModifiers` in `MacScrub/State/SettingsStore.swift`, guarded by the observability tests in `SettingsStoreTests`.
 
 - **Code signing must be a stable identity** (`DEVELOPMENT_TEAM`/`CODE_SIGN_IDENTITY: "Apple Development"` in `project.yml`), NOT ad-hoc `"-"`. macOS TCC keys the Accessibility grant to the signature's designated requirement; ad-hoc signing pins it to the per-build cdhash, so every rebuild invalidated the grant and re-prompted. Don't revert to ad-hoc.
 
@@ -85,7 +85,7 @@ These cost real debugging time; preserve them:
 
 - **The overlay `NSWindow` sets `isReleasedWhenClosed = false`.** Without it, closing the overlay double-frees (ARC + AppKit) and crashes on deactivate.
 
-- **`MainWindowView` and `CleaningOverlayView` pin `.environment(\.colorScheme, .light)` and paint a light material background** (`MSColor.*` text is fixed dark-on-light). Without this they're unreadable in macOS Dark mode. The main window goes further: a behind-window `NSVisualEffectView` on a non-opaque window gives true translucency (a plain `.regularMaterial` over the opaque window reads as flat gray).
+- **`MainWindowView` and `CleaningOverlayView` pin `.environment(\.colorScheme, .light)`** — rationale on `MSColor` in `MacScrub/Views/Theme.swift`. The main window additionally uses a behind-window `NSVisualEffectView` on a non-opaque window for true translucency (a plain `.regularMaterial` over the opaque window reads as flat gray).
 
 - **Localization** lives in the String Catalog `MacScrub/Localization/Localizable.xcstrings` (en / tr / zh-Hans). The in-app Preferences language picker is driven by the `AppLanguage` enum, separate from the catalog; selecting a language writes `AppleLanguages` and prompts a restart. See `docs/ADDING_A_TRANSLATION.md` for the full procedure.
 
