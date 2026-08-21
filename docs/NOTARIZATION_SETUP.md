@@ -42,7 +42,7 @@ role), then continue.
 ## C. Add the secrets to GitHub
 
 Repo → **Settings → Secrets and variables → Actions → New repository secret**, and add
-all five:
+all six:
 
 | Secret | Value |
 |--------|-------|
@@ -51,6 +51,11 @@ all five:
 | `AC_API_KEY_P8_BASE64` | from B.3 |
 | `AC_API_KEY_ID` | from B.2 |
 | `AC_API_ISSUER_ID` | from B.2 |
+| `HOMEBREW_TAP_TOKEN` | a PAT with `contents: write` on `tufantunc/homebrew-tap` |
+
+Without `HOMEBREW_TAP_TOKEN` the release still publishes the DMG and the GitHub
+Release, but the final "Update Homebrew tap" step fails — so `brew upgrade --cask
+macscrub` keeps serving the previous version.
 
 The team ID `FA2WUDBFB8` is not secret and is hardcoded in the workflow.
 
