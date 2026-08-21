@@ -89,4 +89,56 @@ struct SettingsStoreTests {
         // then falls back to the system (which may be non-nil on localized machines).
         #expect(defaults.stringArray(forKey: "AppleLanguages") != ["tr"])
     }
+
+    /// Reports whether mutating a setting notifies `@Observable`'s tracking — which is the
+    /// difference between a stored property with `didSet` and a computed `UserDefaults`
+    /// accessor. Only the former re-renders SwiftUI; both persist, so the round-trip tests
+    /// above cannot tell them apart.
+    ///
+    /// The box exists because `onChange` is `@Sendable` and so cannot capture a local `var`.
+    /// It is safe because `withObservationTracking` calls `onChange` synchronously on the
+    /// thread performing the mutation, which here is this suite's MainActor.
+    private func firesObservation(read: () -> Void, mutate: () -> Void) -> Bool {
+        final class Box: @unchecked Sendable { var fired = false }
+        let box = Box()
+        withObservationTracking(read) { box.fired = true }
+        mutate()
+        return box.fired
+    }
+
+    @Test("Mutating exit-key modifiers notifies observers")
+    func testExitKeyModifiersAreObservable() {
+        let store = SettingsStore(defaults: makeCleanDefaults())
+        #expect(firesObservation(
+            read: { _ = store.exitKeyModifiers },
+            mutate: { store.exitKeyModifiers = [.command, .shift] }
+        ), "exitKeyModifiers is not observable — did it become a computed property?")
+    }
+
+    @Test("Mutating the timeout notifies observers")
+    func testTimeoutDurationIsObservable() {
+        let store = SettingsStore(defaults: makeCleanDefaults())
+        #expect(firesObservation(
+            read: { _ = store.timeoutDuration },
+            mutate: { store.timeoutDuration = 60 }
+        ), "timeoutDuration is not observable — did it become a computed property?")
+    }
+
+    @Test("Toggling lid-open exit notifies observers")
+    func testExitOnLidOpenIsObservable() {
+        let store = SettingsStore(defaults: makeCleanDefaults())
+        #expect(firesObservation(
+            read: { _ = store.exitOnLidOpen },
+            mutate: { store.exitOnLidOpen = true }
+        ), "exitOnLidOpen is not observable — did it become a computed property?")
+    }
+
+    @Test("Selecting a language notifies observers")
+    func testAppLanguageIsObservable() {
+        let store = SettingsStore(defaults: makeCleanDefaults())
+        #expect(firesObservation(
+            read: { _ = store.appLanguage },
+            mutate: { store.appLanguage = .turkish }
+        ), "appLanguage is not observable — did it become a computed property?")
+    }
 }

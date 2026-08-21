@@ -13,6 +13,11 @@ final class SettingsStore {
         static let appleLanguages = "AppleLanguages"
     }
 
+    // Stored properties with `didSet` rather than computed UserDefaults accessors:
+    // `@Observable` tracks only stored properties, so a computed accessor persists
+    // correctly but is never observed, and the Preferences UI stops re-rendering.
+    // A persistence round-trip test passes either way; the observability tests in
+    // SettingsStoreTests are what distinguish them.
     var exitKeyModifiers: ModifierKeyFlags {
         didSet {
             if let data = try? JSONEncoder().encode(exitKeyModifiers) {

@@ -27,6 +27,7 @@ struct CleaningOverlayView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Required by MSColor's fixed dark-on-light palette — see Theme.swift.
         .environment(\.colorScheme, .light)
         .animation(.spring(response: 0.5, dampingFraction: 0.85), value: manager.isActive)
         .onAppear {

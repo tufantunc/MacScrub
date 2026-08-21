@@ -23,6 +23,8 @@ struct MainWindowView: View {
         // flat gray; this backs the window with a behind-window NSVisualEffectView
         // and makes the host window non-opaque so the desktop shows through.
         .background(WindowTranslucencyBackground())
+        // Separate concern from the translucency above: required by MSColor's fixed
+        // dark-on-light palette — see Theme.swift.
         .environment(\.colorScheme, .light)
         .alert(
             String(localized: "language.restart_title", defaultValue: "Restart Required"),
