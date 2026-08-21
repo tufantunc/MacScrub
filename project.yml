@@ -28,10 +28,13 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.macscrub.app
-        INFOPLIST_FILE: MacScrub/App/Info.plist
         GENERATE_INFOPLIST_FILE: false
         SWIFT_EMIT_LOC_STRINGS: "YES"
     dependencies: []
+    # `info:` GENERATES MacScrub/App/Info.plist on every `xcodegen generate`, overwriting it
+    # wholesale — hand-edited keys (and comments) are silently lost, including in CI, which
+    # regenerates before archiving. Add bundle keys to `properties` below, never to the plist.
+    # `path` also sets INFOPLIST_FILE, so that setting is not repeated under `settings.base`.
     info:
       path: MacScrub/App/Info.plist
       properties:
